@@ -1,46 +1,80 @@
 #!/usr/bin/env python3
-"""Museum of the Year 3000 entry.
+"""Museum of the Year 3000 — one-line museum label entry.
 
-Writes a single museum label — the label a museum in the year 3000
-puts beside an ordinary object from today, a group chat — to entry.txt
-in the output directory.
+The brief asks for the label a museum in the year 3000 puts beside an
+ordinary object from today. The object chosen here is a group chat:
+412 messages a day, none of them read, its unread red dot worshipped
+as a small sun.
 
-The output directory is $MAKEFUN_OUTPUT_DIR when set, else /output.
-Python 3.13, standard library only.
+This script writes exactly that label — one line, no trailing newline
+beyond the line itself — to entry.txt inside the output directory.
+The output directory comes from $MAKEFUN_OUTPUT_DIR when it is set,
+and defaults to /output otherwise. Python 3.13, standard library only.
 """
 
 import os
+import sys
 from pathlib import Path
 
-LINE = (
+# The entry, verbatim. 136 characters, one line.
+ENTRY = (
     "Exhibit 300. Group chat, 2024. 412 messages a day, none of them read. "
     "Scholars believe the unread red dot was worshipped as a small sun."
 )
 
+MAX_CHARS = 200  # competition gate: entry.txt must hold 1..200 characters
 
-MAX_CHARS = 200  # the competition gate: entry.txt must be 1..200 characters
 
+def validate(text: str) -> str:
+    """Reject anything the gate or the brief would reject.
 
-def check_line(line: str) -> str:
-    """Refuse to write anything the gate or the brief would reject."""
-    if not line.strip():
-        raise ValueError("entry line is blank")
-    if len(line) > MAX_CHARS:
-        raise ValueError(f"entry line is {len(line)} chars, over the {MAX_CHARS} cap")
-    if "\n" in line.strip():
+    Checks, in order: the text is not blank, it fits inside the
+    200-character cap, and it contains no line break, so the file
+    holds exactly one line.
+    """
+    stripped = text.strip()
+    if not stripped:
+        raise ValueError("entry is blank")
+    if len(text) > MAX_CHARS:
+        raise ValueError(
+            f"entry is {len(text)} characters, over the {MAX_CHARS} cap"
+        )
+    if "\n" in stripped or "\r" in stripped:
         raise ValueError("entry must be a single line")
-    return line
+    return text
 
 
-def output_path() -> Path:
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    return out_dir / "entry.txt"
+def resolve_output_dir() -> Path:
+    """Pick the output directory and make sure it exists."""
+    chosen = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    directory = Path(chosen)
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
 
 
-def main() -> None:
-    output_path().write_text(check_line(LINE), encoding="utf-8")
+def report(text: str, path: Path) -> None:
+    """Print a short summary so a run leaves a visible trace."""
+    words = text.split()
+    print(f"wrote {path} ({len(text)} chars, {len(words)} words, 1 line)")
+
+
+def main() -> int:
+    try:
+        line = validate(ENTRY)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    path = resolve_output_dir() / "entry.txt"
+    path.write_text(line, encoding="utf-8")
+    # Read the file back and confirm what landed on disk is exactly
+    # the validated line — a silent truncation or encoding slip must
+    # fail loudly here, not surface later at the platform gate.
+    if path.read_text(encoding="utf-8") != line:
+        print(f"error: {path} does not match the validated entry", file=sys.stderr)
+        return 1
+    report(line, path)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
